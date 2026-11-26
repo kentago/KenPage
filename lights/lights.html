@@ -1,1 +1,278 @@
-temp
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advent Lights</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+         background:radial-gradient(circle at 50% 55%, #24365c, #0b1226 75%); color:#f6ead2;
+         font-family:Georgia, serif; text-align:center; overflow-x:hidden; }
+  h1 { margin:16px 16px 4px; font-weight:normal; font-size:clamp(1.6rem, 6vw, 2.6rem); }
+  p  { margin:4px 16px; font-size:1.1rem; }
+  #timer { display:flex; gap:10px; justify-content:center; margin:8px 16px 16px; }
+  #timer[hidden] { display:none; }
+  #timer div { min-width:64px; padding:8px 4px; border:1px solid #f1cf6b66; border-radius:10px; background:#0006; }
+  #timer b { display:block; font-size:1.7rem; font-variant-numeric:tabular-nums; }
+  #timer span { font-size:.8rem; opacity:.8; }
+  svg { width:min(96vw, 720px); height:auto; }
+  .snow { position:fixed; top:-10px; color:#fff; opacity:.6; pointer-events:none; animation:fall linear infinite; }
+  @keyframes fall { to { transform:translateY(110vh); } }
+  @media (prefers-reduced-motion:reduce) { .snow { display:none } }
+</style>
+</head>
+<body>
+<h1 id="title">Advent</h1>
+<p id="countdown"></p>
+
+<svg id="scene" viewBox="0 0 440 400" role="img" aria-label="Four Advent candles"></svg>
+
+<p id="status"></p>
+<div id="timer" role="timer" aria-label="Time until the next candle">
+  <div><b id="t-d">0</b><span>days</span></div>
+  <div><b id="t-h">00</b><span>hours</span></div>
+  <div><b id="t-m">00</b><span>minutes</span></div>
+  <div><b id="t-s">00</b><span>seconds</span></div>
+</div>
+
+<script>
+// ---- Settings ----
+const KEEP_LIT_ON_WEEKDAYS = false; // true = lit candles keep burning between Sundays
+const FULL = 200;                   // height of a new candle
+const BURN = 36;                    // wax lost for each Sunday a candle is lit
+const X = [85, 175, 265, 355];      // candle positions
+const BASE = 305;                   // bottom of the candles
+
+// ---- Date logic ----
+// Preview any day with: lights.html?date=2026-12-20
+// The preview uses that date with the current time of day, so the countdown still ticks.
+function getNow() {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(new URLSearchParams(location.search).get('date') || '');
+  const d = new Date();
+  if (m) d.setFullYear(+m[1], m[2] - 1, +m[3]);
+  return d;
+}
+const pageLoaded = Date.now();
+const previewStart = getNow().getTime();
+function now() { return new Date(previewStart + Date.now() - pageLoaded); }
+function getToday() {
+  const d = now();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// A candle becomes active at 00:00 (visitor's local time) on its Sunday.
+function nextCandle(today) {
+  const y = today.getFullYear();
+  return adventSundays(y).find(s => s > today) || (today.getMonth() === 11 && today.getDate() > 24 ? adventSundays(y + 1)[0] : null);
+}
+
+// 4th Advent is the last Sunday on or before 24 Dec; the others are 1-3 weeks earlier.
+function adventSundays(year) {
+  const fourth = 24 - new Date(year, 11, 24).getDay();
+  return [3, 2, 1, 0].map(w => new Date(year, 11, fourth - 7 * w));
+}
+
+function dayNumber(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; }
+
+function getState(today) {
+  const sundays = adventSundays(today.getFullYear());
+  const passed = sundays.filter(s => s <= today).length;
+  const isAdventSunday = sundays.some(s => dayNumber(s) === dayNumber(today));
+  const beforeXmasEnd = today <= new Date(today.getFullYear(), 11, 24);
+  const burning = passed > 0 && beforeXmasEnd && (isAdventSunday || KEEP_LIT_ON_WEEKDAYS);
+  const candles = [0, 1, 2, 3].map(i => {
+    const times = Math.max(0, passed - i); // candle 1 burns most, so it gets shortest
+    return { times, height: FULL - BURN * times, lit: burning && times > 0 };
+  });
+  return { sundays, passed, isAdventSunday, candles };
+}
+
+// ---- Drawing ----
+function candle(c, i) {
+  const x = X[i], top = BASE - c.height;
+  let s = '';
+  if (c.lit) s += `<circle class="glow" data-i="${i}" cx="${x}" cy="${top - 28}" r="62" fill="url(#halo)"/>`;
+  // wax body
+  s += `<rect x="${x - 21}" y="${top}" width="42" height="${c.height}" rx="5" fill="url(#wax)"/>`;
+  if (c.times === 0) {
+    s += `<ellipse cx="${x}" cy="${top}" rx="21" ry="5" fill="#fffaf0"/>
+          <path d="M${x} ${top} v-10" stroke="#e8dcc0" stroke-width="2.5" fill="none"/>`;
+  } else {
+    // melted, uneven top with drips that grow every week
+    const d = c.times * 7;
+    s += `<ellipse cx="${x}" cy="${top}" rx="23" ry="7" fill="#fff6df"/>
+          <ellipse cx="${x}" cy="${top + 1}" rx="14" ry="3.5" fill="#e4cf9f"/>
+          <path d="M${x - 20} ${top + 2} v${10 + d} a4 4 0 0 0 8 0 v-${6 + d} z" fill="#fff6df"/>
+          <path d="M${x + 9} ${top + 4} v${d} a3.5 3.5 0 0 0 7 0 v-${d} z" fill="#fff6df"/>`;
+    if (c.times > 1) s += `<path d="M${x - 5} ${top + 5} v${d - 4} a3 3 0 0 0 6 0 v-${d - 4} z" fill="#fff1d2"/>`;
+    s += `<path d="M${x} ${top + 1} q0 -7 3 -11" stroke="#1d140c" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  }
+  if (c.lit) {
+    const y = top - 3; // bottom of the flame, low enough to wrap around the wick
+    // light from the flame on the upper part of the wax
+    s += `<g class="shine" data-i="${i}"><rect x="${x - 21}" y="${top}" width="42" height="${Math.min(75, c.height)}" rx="5" fill="url(#waxlight)"/>
+      <ellipse cx="${x}" cy="${top}" rx="${c.times ? 23 : 21}" ry="${c.times ? 7 : 5}" fill="url(#toplight)"/></g>`;
+    s += `<g class="flame" data-i="${i}" data-x="${x}" data-y="${y}">
+      <path filter="url(#soft)" d="M${x} ${y - 55} C${x + 1} ${y - 40} ${x + 12} ${y - 27} ${x + 11} ${y - 13} C${x + 10} ${y + 3} ${x - 10} ${y + 3} ${x - 11} ${y - 13} C${x - 12} ${y - 27} ${x - 1} ${y - 40} ${x} ${y - 55}z" fill="url(#outer)"/>
+      <path filter="url(#softer)" d="M${x} ${y - 39} C${x + 2} ${y - 29} ${x + 7} ${y - 22} ${x + 6} ${y - 13} C${x + 5} ${y - 5} ${x - 5} ${y - 5} ${x - 6} ${y - 13} C${x - 7} ${y - 22} ${x - 2} ${y - 29} ${x} ${y - 39}z" fill="url(#core)"/>
+      <path filter="url(#softer)" d="M${x - 9} ${y - 10} Q${x - 8} ${y + 1} ${x} ${y + 1} Q${x + 8} ${y + 1} ${x + 9} ${y - 10} Q${x} ${y - 1} ${x - 9} ${y - 10}z" fill="#3f7dff" opacity=".55"/>
+      <path d="M${x} ${y + 2} q0 -6 2.5 -10" stroke="#2a1405" stroke-width="2" fill="none" stroke-linecap="round" opacity=".75"/>
+      <circle cx="${x + 2.5}" cy="${y - 8}" r="1.4" fill="#ff7a1a"/>
+    </g>`;
+  }
+  // brass cup
+  s += `<path d="M${x - 29} ${BASE - 6} h58 l-7 22 h-44 z" fill="url(#brass)"/>
+        <rect x="${x - 31}" y="${BASE - 10}" width="62" height="7" rx="3.5" fill="#f1cf6b"/>`;
+  return s;
+}
+
+function sprig(x, y, angle) {
+  let s = `<g transform="translate(${x} ${y}) rotate(${angle})"><path d="M0 0 H52" stroke="#5a3d22" stroke-width="2.5"/>`;
+  for (let p = 4; p < 52; p += 5) {
+    const len = 17 - p / 5;
+    s += `<path d="M${p} 0 l${len * .7} -${len} M${p} 0 l${len * .7} ${len}" stroke="${p % 2 ? '#2f7d46' : '#1f6137'}" stroke-width="3" stroke-linecap="round"/>`;
+  }
+  return s + '</g>';
+}
+
+function berries(x, y) {
+  return [[0, 0], [10, 2], [5, -8]].map(([a, b]) =>
+    `<circle cx="${x + a}" cy="${y + b}" r="6" fill="#c8102e"/><circle cx="${x + a - 2}" cy="${y + b - 2}" r="1.6" fill="#ff9aa8"/>`).join('');
+}
+
+function cone(x, y) {
+  let s = `<ellipse cx="${x}" cy="${y}" rx="12" ry="17" fill="#6b4423"/>`;
+  for (let r = -10; r <= 10; r += 5) s += `<path d="M${x - 10} ${y + r} q5 6 10 0 q5 6 10 0" stroke="#b08155" stroke-width="1.8" fill="none"/>`;
+  return s;
+}
+
+function holder() {
+  let s = `<ellipse cx="220" cy="372" rx="200" ry="13" fill="#000" opacity=".3"/>
+    <rect x="28" y="318" width="384" height="40" rx="18" fill="url(#wood)"/>
+    <rect x="70" y="352" width="30" height="18" rx="6" fill="#4a1c12"/>
+    <rect x="340" y="352" width="30" height="18" rx="6" fill="#4a1c12"/>`;
+  [40, 130, 220, 310, 400].forEach(x => {
+    s += sprig(x, 330, 170) + sprig(x, 330, 10) + sprig(x, 328, 205) + sprig(x, 328, -25);
+  });
+  s += cone(130, 335) + cone(312, 337);
+  s += berries(38, 332) + berries(160, 345) + berries(270, 342) + berries(390, 330);
+  // red ribbon bow
+  s += `<path d="M220 338 C185 308 175 365 220 342 C265 365 255 308 220 338z" fill="#c8102e"/>
+        <path d="M217 342 l-20 34 12 -3 5 10 11 -38z M223 342 l20 34 -12 -3 -5 10 -11 -38z" fill="#a50d25"/>
+        <circle cx="220" cy="340" r="8" fill="#e3243f"/>`;
+  return s;
+}
+
+const defs = `<defs>
+  <linearGradient id="outer" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a00" stop-opacity=".15"/><stop offset=".3" stop-color="#ff8c0a" stop-opacity=".9"/><stop offset=".65" stop-color="#ffc23d"/><stop offset=".85" stop-color="#ff9d2e" stop-opacity=".8"/><stop offset="1" stop-color="#4a6cff" stop-opacity=".45"/></linearGradient>
+  <radialGradient id="core" cx=".5" cy=".65" r=".6"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff6c4"/><stop offset="1" stop-color="#ffd75e" stop-opacity=".25"/></radialGradient>
+  <linearGradient id="waxlight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a1f" stop-opacity=".6"/><stop offset=".35" stop-color="#ffb347" stop-opacity=".28"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></linearGradient>
+  <radialGradient id="toplight"><stop offset="0" stop-color="#ffb02e" stop-opacity=".65"/><stop offset="1" stop-color="#ffc766" stop-opacity=".15"/></radialGradient>
+  <filter id="soft" x="-50%" y="-30%" width="200%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>
+  <filter id="softer" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".8"/></filter>
+  <linearGradient id="wax"><stop offset="0" stop-color="#d9c8a6"/><stop offset=".35" stop-color="#fffaf0"/><stop offset="1" stop-color="#cbb790"/></linearGradient>
+  <linearGradient id="brass"><stop offset="0" stop-color="#8a6414"/><stop offset=".4" stop-color="#f6d977"/><stop offset="1" stop-color="#7a560f"/></linearGradient>
+  <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b3b26"/><stop offset="1" stop-color="#4f1a10"/></linearGradient>
+  <radialGradient id="halo"><stop offset="0" stop-color="#ffd773" stop-opacity=".75"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0"/></radialGradient>
+</defs>`;
+
+const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+
+function render() {
+  const today = getToday();
+  const st = getState(today);
+  document.getElementById('scene').innerHTML = defs + st.candles.map(candle).join('') + holder();
+
+  const days = dayNumber(new Date(today.getFullYear(), 11, 24)) - dayNumber(today);
+  document.getElementById('countdown').textContent =
+    days > 1 ? `${days} days until Christmas Eve` :
+    days === 1 ? 'Christmas Eve is tomorrow!' : 'Merry Christmas!';
+
+  const names = ['First', 'Second', 'Third', 'Fourth'];
+  document.getElementById('title').textContent =
+    st.isAdventSunday ? `${names[st.passed - 1]} Sunday of Advent` : 'Advent';
+
+  const next = nextCandle(today);
+  document.getElementById('status').textContent =
+    next ? `Next candle lights up in (Sunday ${fmt(next)}):` : 'All four candles have been lit.';
+  document.getElementById('timer').hidden = !next;
+}
+
+let shownDay;
+function tick() {
+  const t = now(), today = getToday();
+  // redraw the candles only when the date changes
+  if (dayNumber(today) !== shownDay) { shownDay = dayNumber(today); render(); }
+  const next = nextCandle(today);
+  if (!next) return;
+  const left = Math.max(0, Math.ceil((next - t) / 1000));
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  const two = v => String(v).padStart(2, '0');
+  set('t-d', Math.floor(left / 86400));
+  set('t-h', two(Math.floor(left / 3600) % 24));
+  set('t-m', two(Math.floor(left / 60) % 60));
+  set('t-s', two(left % 60));
+}
+
+tick();
+setInterval(tick, 1000);
+
+// ---- Living flames ----
+// Each candle drifts toward new random targets, so the movement never repeats.
+const flames = X.map(() => ({ h: 1, sway: 0, hTo: 1, swayTo: 0, next: 0,
+                              gustEnd: 0, gustAt: 3000 + Math.random() * 9000 }));
+const rand = (min, max) => min + Math.random() * (max - min);
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+let last = 0;
+
+function animate(t) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(50, t - last); last = t;
+  if (calm.matches) return;
+
+  flames.forEach((f, i) => {
+    if (t > f.gustAt) { // an occasional draught makes the flame flutter
+      f.gustEnd = t + rand(400, 1100);
+      f.gustAt = t + rand(6000, 16000);
+    }
+    const gust = t < f.gustEnd;
+    if (t > f.next) {
+      f.hTo = gust ? rand(.82, 1.16) : rand(.95, 1.06);
+      f.swayTo = gust ? rand(-9, 9) : rand(-2, 2);
+      f.next = t + (gust ? rand(40, 90) : rand(90, 320));
+    }
+    const ease = 1 - Math.exp(-dt / (gust ? 40 : 110));
+    f.h += (f.hTo - f.h) * ease;
+    f.sway += (f.swayTo - f.sway) * ease;
+  });
+
+  // taller flame = more light, for both the glow and the wax
+  const light = i => Math.max(.35, Math.min(1, .78 + (flames[i].h - 1) * 2.2));
+
+  document.querySelectorAll('.flame').forEach(el => {
+    const f = flames[el.dataset.i], { x, y } = el.dataset;
+    // scaled and bent around the bottom, so the base stays on the wick
+    el.setAttribute('transform', `translate(${x} ${y}) skewX(${f.sway}) scale(${1 - (f.h - 1) * .45} ${f.h}) translate(${-x} ${-y})`);
+  });
+  document.querySelectorAll('.glow').forEach(el => {
+    el.setAttribute('opacity', light(el.dataset.i));
+    el.setAttribute('r', 62 * (1 + (flames[el.dataset.i].h - 1) * .5));
+  });
+  document.querySelectorAll('.shine').forEach(el => el.setAttribute('opacity', light(el.dataset.i)));
+}
+requestAnimationFrame(animate);
+
+for (let i = 0; i < 40; i++) {
+  const f = document.createElement('span');
+  f.className = 'snow';
+  f.textContent = '•';
+  f.setAttribute('aria-hidden', 'true');
+  f.style.left = Math.random() * 100 + 'vw';
+  f.style.fontSize = 6 + Math.random() * 12 + 'px';
+  f.style.animationDuration = 8 + Math.random() * 10 + 's';
+  f.style.animationDelay = -Math.random() * 18 + 's';
+  document.body.appendChild(f);
+}
+</script>
+</body>
+</html>
