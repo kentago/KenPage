@@ -15,7 +15,32 @@
   #timer div { min-width:64px; padding:8px 4px; border:1px solid #f1cf6b66; border-radius:10px; background:#0006; }
   #timer b { display:block; font-size:1.7rem; font-variant-numeric:tabular-nums; }
   #timer span { font-size:.8rem; opacity:.8; }
-  svg { width:min(96vw, 720px); height:auto; }
+  svg { height:auto; }
+  #calendar { position:relative; display:grid; grid-template-columns:repeat(6,1fr); gap:8px; width:min(96vw,560px); margin:12px 0; }
+  #scene { grid-column:1 / -1; grid-row:3; width:100%; }
+  .hatch { position:relative; aspect-ratio:1; perspective:500px; }
+  .hatch button, .hatch a { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+          border-radius:8px; box-sizing:border-box; font:bold clamp(1.1rem,4vw,1.8rem) Georgia,serif; }
+  .hatch a { background:radial-gradient(circle,#fff3c4,#e8a52e); text-decoration:none; border:2px solid #f1cf6b; visibility:hidden; }
+  .hatch button { padding:0; color:#fbeecb; background:#8f1425; border:2px solid #f1cf6b; cursor:pointer;
+          box-shadow:inset 0 0 0 3px #0003, 0 3px 6px #0007; transform-origin:left center;
+          transition:transform .8s ease, opacity .8s ease; z-index:1; }
+  .hatch:nth-of-type(even) button { background:#14573a; }
+  .hatch.locked button { filter:brightness(.7); cursor:default; }
+  .hatch.ready button { box-shadow:0 0 12px 3px #ffd773; }
+  .hatch.open a { visibility:visible; }
+  .hatch.open button { transform:rotateY(-115deg); opacity:.35; pointer-events:none; }
+  .hatch button:focus-visible, .hatch a:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  .hatch.shake { animation:shake .4s; }
+  @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  #hint { min-height:1.4em; }
+  /* wide screens: a frame of 8 on top, 8 below and 4 on each side */
+  @media (min-width:700px) {
+    #calendar { grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(6,1fr); gap:10px;
+                width:min(96vw, 960px, max(680px, calc((100vh - 260px) * 1.33))); aspect-ratio:8 / 6; }
+    #scene { grid-column:2 / 8; grid-row:2 / 6; height:100%; min-height:0; position:absolute; inset:0; }
+    .hatch { aspect-ratio:auto; min-height:0; }
+  }
   .snow { position:fixed; top:-10px; color:#fff; opacity:.6; pointer-events:none; animation:fall linear infinite; }
   @keyframes fall { to { transform:translateY(110vh); } }
   @media (prefers-reduced-motion:reduce) { .snow { display:none } }
@@ -25,7 +50,10 @@
 <h1 id="title">Advent</h1>
 <p id="countdown"></p>
 
-<svg id="scene" viewBox="0 0 440 400" role="img" aria-label="Four Advent candles"></svg>
+<div id="calendar">
+  <svg id="scene" viewBox="0 0 440 400" role="img" aria-label="Four Advent candles"></svg>
+</div>
+<p id="hint" aria-live="polite"></p>
 
 <p id="status"></p>
 <div id="timer" role="timer" aria-label="Time until the next candle">
@@ -37,24 +65,14 @@
 
 <script>
 // ---- Settings ----
-const KEEP_LIT_ON_WEEKDAYS = true; // true = lit candles keep burning between Sundays
+const KEEP_LIT_ON_WEEKDAYS = false; // true = lit candles keep burning between Sundays
 const FULL = 200;                   // height of a new candle
 const BURN = 36;                    // wax lost for each Sunday a candle is lit
 const X = [85, 175, 265, 355];      // candle positions
 const BASE = 305;                   // bottom of the candles
 
 // ---- Date logic ----
-// Preview any day with: lights.html?date=2026-12-20
-// The preview uses that date with the current time of day, so the countdown still ticks.
-function getNow() {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(new URLSearchParams(location.search).get('date') || '');
-  const d = new Date();
-  if (m) d.setFullYear(+m[1], m[2] - 1, +m[3]);
-  return d;
-}
-const pageLoaded = Date.now();
-const previewStart = getNow().getTime();
-function now() { return new Date(previewStart + Date.now() - pageLoaded); }
+function now() { return new Date(); }
 function getToday() {
   const d = now();
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -198,11 +216,75 @@ function render() {
   document.getElementById('timer').hidden = !next;
 }
 
+// ---- Advent calendar hatches ----
+// The links are scrambled so they don't spoil the surprise if you glance at the code.
+const SURPRISES = ["aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1ubjJoM19hSDN2bw==", "aHR0cHM6Ly9uZWFsLmZ1bi9wZXJmZWN0LWNpcmNsZS8=", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1DYVRyenVvNnFqTQ==", "aHR0cHM6Ly9xdWlja2RyYXcud2l0aGdvb2dsZS5jb20v", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj04VVBYZUNIckV0UQ==", "aHR0cHM6Ly9wYXRhdGFwLmNvbS8=", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj01eUMtMG40UmtVcw==", "aHR0cHM6Ly9nYWJyaWVsZWNpcnVsbGkuZ2l0aHViLmlvLzIwNDgv", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1odHZDeDBGRzlXdw==", "aHR0cHM6Ly9uZWFsLmZ1bi9kZWVwLXNlYS8=", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1OVzJFbUFUY2I2bw==", "aHR0cHM6Ly9tdXNpY2xhYi5jaHJvbWVleHBlcmltZW50cy5jb20vU29uZy1NYWtlcg==", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1QNjh2MmZPOEhiQQ==", "aHR0cHM6Ly9uZWFsLmZ1bi9pbmZpbml0ZS1jcmFmdC8=", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj00WjVqVFM4TEpCRQ==", "aHR0cHM6Ly9zYW5kc3BpZWwuY2x1Yi8=", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1IdmRyZVlxNzlOMA==", "aHR0cHM6Ly9uZWFsLmZ1bi9wYXNzd29yZC1nYW1lLw==", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj13dXoySUxxNFVlQQ==", "aHR0cHM6Ly9saXR0bGVhbGNoZW15Mi5jb20v", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1XU1VGekM2X2ZwOA==", "aHR0cHM6Ly9hcnRzYW5kY3VsdHVyZS5nb29nbGUuY29tL2V4cGVyaW1lbnQvYmxvYi1vcGVyYS9BQUhXcnEzNjBOY0didz9obD1lbg==", "aHR0cHM6Ly93d3cueW91dHViZS5jb20vd2F0Y2g/dj1BN2gxZkI5eUhaWQ==", "aHR0cHM6Ly9zYW50YXRyYWNrZXIuZ29vZ2xlLmNvbS8="];
+// Fixed mixed-up order, like on a real advent calendar.
+const ORDER = [7,19,2,14,23,10,5,17, 12,1,21,8,16,4,24,11, 3,20,13,6,22,9,18,15];
+
+let opened = new Set();
+const storeKey = () => 'lights-hatches-' + getToday().getFullYear();
+function loadOpened() {
+  opened = new Set();
+  try { opened = new Set(JSON.parse(localStorage.getItem(storeKey()) || '[]')); } catch (e) {}
+}
+function saveOpened() {
+  try { localStorage.setItem(storeKey(), JSON.stringify([...opened])); } catch (e) {}
+}
+const isUnlocked = day => { const t = getToday(); return t.getMonth() === 11 && t.getDate() >= day; };
+
+const hatches = ORDER.map(day => {
+  const el = document.createElement('div');
+  el.className = 'hatch';
+  el.innerHTML = `<a target="_blank" rel="noopener noreferrer" aria-label="Surprise ${day}">🎁</a><button type="button">${day}</button>`;
+  el.querySelector('button').addEventListener('click', () => {
+    if (!isUnlocked(day)) {
+      el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+      document.getElementById('hint').textContent = `No peeking! Hatch ${day} unlocks on ${day} December.`;
+      return;
+    }
+    opened.add(day); saveOpened(); updateHatches();
+    document.getElementById('hint').textContent = 'Tap the gift to see your surprise!';
+    el.querySelector('a').focus({ preventScroll: true });
+  });
+  document.getElementById('calendar').appendChild(el);
+  return { day, el };
+});
+
+// On narrow screens: 12 hatches above the candles and 12 below.
+const phoneRows = [1, 2, 4, 5];
+const wide = matchMedia('(min-width:700px)');
+function placeHatches() {
+  const frame = [];
+  for (let c = 1; c <= 8; c++) frame.push([1, c]);
+  for (let r = 2; r <= 5; r++) frame.push([r, 1], [r, 8]);
+  for (let c = 1; c <= 8; c++) frame.push([6, c]);
+  hatches.forEach((h, i) => {
+    const [row, col] = wide.matches ? frame[i] : [phoneRows[Math.floor(i / 6)], i % 6 + 1];
+    h.el.style.gridRow = row; h.el.style.gridColumn = col;
+  });
+}
+wide.addEventListener('change', placeHatches);
+placeHatches();
+
+function updateHatches() {
+  hatches.forEach(({ day, el }) => {
+    const unlocked = isUnlocked(day), open = unlocked && opened.has(day);
+    el.classList.toggle('locked', !unlocked);
+    el.classList.toggle('open', open);
+    el.classList.toggle('ready', !open && unlocked && getToday().getDate() === day);
+    const a = el.querySelector('a'), b = el.querySelector('button');
+    if (open) a.href = atob(SURPRISES[day - 1]); else a.removeAttribute('href');
+    b.disabled = open;
+    b.setAttribute('aria-label', `Hatch ${day}${unlocked ? '' : ', locked'}`);
+  });
+}
+
 let shownDay;
 function tick() {
   const t = now(), today = getToday();
   // redraw the candles only when the date changes
-  if (dayNumber(today) !== shownDay) { shownDay = dayNumber(today); render(); }
+  if (dayNumber(today) !== shownDay) { shownDay = dayNumber(today); render(); loadOpened(); updateHatches(); }
   const next = nextCandle(today);
   if (!next) return;
   const left = Math.max(0, Math.ceil((next - t) / 1000));
