@@ -1,1 +1,263 @@
-template 
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wild Game Table</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:#fff; font-family:"Trebuchet MS", system-ui, sans-serif; text-align:center;
+         background:linear-gradient(125deg,#2b0a4f,#7a0f6b,#0b3a75,#06584f,#2b0a4f); background-size:400% 400%;
+         animation:aurora 18s ease infinite; }
+  @keyframes aurora { 0%,100%{background-position:0 50%} 50%{background-position:100% 50%} }
+  h1 { margin:0; padding:14px 16px 6px; font-size:clamp(1.8rem,5vw,3rem); letter-spacing:2px; text-transform:uppercase;
+       text-shadow:0 0 8px #ff2bd6, 0 0 24px #ff2bd6, 3px 3px 0 #00e5ff; }
+  h2 { margin:0 0 10px; font-size:1.25rem; color:#ffe95c; text-shadow:0 0 10px #ff9d00; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 360px; grid-template-areas:"decks side"; gap:16px;
+         max-width:1200px; margin:0 auto; padding:8px 16px 16px; align-items:start; }
+  .decks { grid-area:decks; display:grid; gap:16px; }
+  .side  { grid-area:side; display:grid; gap:16px; }
+  .panel { background:#0007; border:2px solid #00e5ff; border-radius:18px; padding:14px; box-shadow:0 0 18px #00e5ff66; }
+  .tarot { border-color:#ffd23f; box-shadow:0 0 18px #ffd23f66; }
+
+  button { font:inherit; font-weight:bold; cursor:pointer; color:#16002b; border:0; border-radius:999px; padding:10px 18px;
+           background:linear-gradient(#fff36b,#ffae00); box-shadow:0 4px 0 #9a5a00; touch-action:manipulation; }
+  button:active:not(:disabled) { transform:translateY(3px); box-shadow:0 1px 0 #9a5a00; }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+
+  /* cards */
+  .table { display:flex; justify-content:center; gap:clamp(14px,5vw,48px); margin-bottom:12px; }
+  .spot small { display:block; margin-top:6px; opacity:.85; }
+  .card { width:clamp(112px,32vw,150px); aspect-ratio:5/7; border-radius:12px; display:flex; align-items:center; justify-content:center; }
+  button.card { padding:0; border:5px solid #fff; box-shadow:4px 4px 0 #ddd, 8px 8px 0 #bbb, 0 0 20px #ff2bd6; }
+  button.card:active:not(:disabled) { transform:translate(3px,3px); box-shadow:2px 2px 0 #ddd, 0 0 20px #ff2bd6; }
+  .playing .back { background:
+      repeating-linear-gradient(45deg,#ff2bd6 0 6px,transparent 6px 14px),
+      repeating-linear-gradient(-45deg,#00e5ff 0 6px,transparent 6px 14px), #2b0a4f; }
+  .tarot .back { background:
+      radial-gradient(circle,#ffd23f 0 3px,transparent 4px) 0 0/22px 22px,
+      radial-gradient(circle,#fff 0 1.5px,transparent 2.5px) 11px 11px/22px 22px,
+      repeating-radial-gradient(circle at 50% 50%,#3a0d63 0 10px,#17063a 10px 20px); }
+  button.card.empty { background:none; border:3px dashed #fff8; box-shadow:none; color:#fff; }
+  .discard { border:3px dashed #fff8; padding:8px; font-size:1.2rem; font-weight:bold; line-height:1.3; }
+  .discard.face { background:#fffaf0; color:#1b1030; border:5px double #7a0f6b; box-shadow:0 0 22px #fff9; }
+  .discard.red { color:#c4002f; }
+  .discard.flip { animation:flip .45s ease-out; }
+  @keyframes flip { from{transform:perspective(600px) rotateY(90deg) scale(1.1)} to{transform:perspective(600px) rotateY(0)} }
+
+  /* wheel */
+  .wheelbox { position:relative; width:min(100%,320px); margin:0 auto 10px; }
+  .wheelbox svg { display:block; width:100%; height:auto; filter:drop-shadow(0 0 12px #ff2bd6); }
+  #wheel { transform-origin:0 0; transition:transform 4s cubic-bezier(.12,.7,.12,1); }
+  .pointer { position:absolute; top:-6px; left:50%; margin-left:-14px; z-index:1; border-left:14px solid transparent;
+             border-right:14px solid transparent; border-top:32px solid #fff; filter:drop-shadow(0 2px 3px #000); }
+  #prize { min-height:3.2rem; font-size:2.6rem; margin:4px 0 8px; }
+
+  /* dice */
+  .dice { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+  .die { display:grid; gap:8px; justify-items:center; }
+  .die output { display:flex; align-items:center; justify-content:center; width:64px; height:64px; font-size:1.7rem; font-weight:bold;
+                border:3px solid #fff; border-radius:14px; background:linear-gradient(135deg,#ff2bd6,#5b18c9); }
+  .die output.rolling { animation:wobble .18s linear infinite; }
+  @keyframes wobble { 25%{transform:rotate(14deg) scale(1.08)} 75%{transform:rotate(-14deg) scale(.95)} }
+  .die button { width:100%; max-width:90px; padding:8px 4px; }
+  #rollAll { width:100%; font-size:1.35rem; padding:14px; }
+  #total { min-height:1.4em; margin:12px 0 0; }
+
+  /* do everything */
+  .footer { padding:8px 16px 28px; }
+  #everything { width:100%; max-width:760px; padding:22px; font-size:clamp(1.4rem,5vw,2.2rem); text-transform:uppercase; color:#fff;
+                background:linear-gradient(90deg,#ff004c,#ff8a00,#ffd500,#00c853,#00b0ff,#7c4dff,#ff004c); background-size:300% 100%;
+                box-shadow:0 7px 0 #3d0b5e, 0 0 30px #fff8; text-shadow:0 2px 4px #000; animation:rainbow 4s linear infinite; }
+  @keyframes rainbow { to{background-position:300% 0} }
+  .confetti { position:fixed; top:-30px; pointer-events:none; z-index:10; animation:drop linear forwards; }
+  @keyframes drop { to{transform:translateY(110vh) rotate(720deg)} }
+
+  @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); grid-template-areas:"side" "decks"; } }
+  @media (prefers-reduced-motion:reduce) {
+    body, #everything, .discard.flip, .die output.rolling { animation:none; }
+    #wheel { transition-duration:.01s; }
+    .confetti { display:none; }
+  }
+</style>
+</head>
+<body>
+<h1>Wild Game Table</h1>
+<main>
+  <div class="decks">
+    <section class="panel playing" id="playing" aria-label="Playing cards"></section>
+    <section class="panel tarot" id="tarot" aria-label="Tarot cards"></section>
+  </div>
+  <div class="side">
+    <section class="panel">
+      <h2>Wheel of Fortune</h2>
+      <div class="wheelbox"><div class="pointer"></div>
+        <svg viewBox="-160 -160 320 320" role="img" aria-label="Wheel with 20 emoji"><g id="wheel"></g>
+          <circle r="22" fill="#fff" stroke="#ffae00" stroke-width="6"/></svg></div>
+      <div id="prize" aria-live="polite"></div>
+      <button type="button" id="spin">Spin</button>
+    </section>
+    <section class="panel">
+      <h2>Dice</h2>
+      <div class="dice" id="dice"></div>
+      <button type="button" id="rollAll">Roll all dice</button>
+      <p id="total" aria-live="polite"></p>
+    </section>
+  </div>
+</main>
+<div class="footer"><button type="button" id="everything">💥 Do everything! 💥</button></div>
+
+<script>
+// Fair random whole number from 0 to n-1
+function rand(n) {
+  const limit = Math.floor(4294967296 / n) * n, a = new Uint32Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] >= limit);
+  return a[0] % n;
+}
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const $ = id => document.getElementById(id);
+
+// ---- Card decks ----
+const RANKS = ['Ace','2','3','4','5','6','7','8','9','10','Jack','Queen','King'];
+const PLAYING = ['Spades','Hearts','Diamonds','Clubs'].flatMap(s => RANKS.map(r => `${r} of ${s}`));
+const MAJOR = ['The Fool','The Magician','The High Priestess','The Empress','The Emperor','The Hierophant','The Lovers','The Chariot',
+  'Strength','The Hermit','Wheel of Fortune','Justice','The Hanged Man','Death','Temperance','The Devil','The Tower','The Star',
+  'The Moon','The Sun','Judgement','The World'];
+const TAROT = MAJOR.concat(['Wands','Cups','Swords','Pentacles'].flatMap(s =>
+  ['Ace','2','3','4','5','6','7','8','9','10','Page','Knight','Queen','King'].map(r => `${r} of ${s}`)));
+
+// Each deck keeps its own cards, so its reset button never touches anything else.
+function makeDeck(root, title, cards, isRed) {
+  root.innerHTML = `<h2>${title}</h2>
+    <div class="table">
+      <div class="spot"><button type="button" class="card back"></button><small class="left"></small></div>
+      <div class="spot"><div class="card discard" aria-live="polite"></div><small class="used"></small></div>
+    </div>
+    <button type="button" class="reset">🔀 Shuffle &amp; reset</button>`;
+  const q = s => root.querySelector(s);
+  const pile = q('button.card'), discard = q('.discard');
+  let deck, used;
+
+  function show() {
+    const top = used[used.length - 1];
+    discard.textContent = top || 'Discard pile';
+    discard.classList.toggle('face', !!top);
+    discard.classList.toggle('red', !!top && isRed(top));
+    pile.disabled = !deck.length;
+    pile.classList.toggle('back', !!deck.length);
+    pile.classList.toggle('empty', !deck.length);
+    pile.textContent = deck.length ? '' : 'Deck empty';
+    pile.setAttribute('aria-label', `Draw a card from ${title}`);
+    q('.left').textContent = `Deck: ${deck.length}`;
+    q('.used').textContent = `Discarded: ${used.length}`;
+  }
+  function draw() {
+    if (!deck.length) return;
+    used.push(deck.pop());
+    show();
+    discard.classList.remove('flip'); void discard.offsetWidth; discard.classList.add('flip');
+  }
+  function reset() { deck = shuffle(cards); used = []; discard.classList.remove('flip'); show(); }
+
+  pile.addEventListener('click', draw);
+  q('.reset').addEventListener('click', reset);
+  reset();
+  return { draw, reset };
+}
+const playing = makeDeck($('playing'), 'Playing Cards', PLAYING, c => /Hearts|Diamonds/.test(c));
+const tarot = makeDeck($('tarot'), 'Tarot Cards', TAROT, () => false);
+
+// ---- Wheel of Fortune ----
+const PRIZES = ['🦄','🍕','🚀','🐙','💎','🔥','🌈','👻','🍀','🎸','🐉','🍩','⚡','🤖','👑','💩','🎁','🦖','🌵','🏆'];
+const SLICE = 360 / PRIZES.length;
+const COLORS = ['#ff004c','#ff8a00','#ffd500','#00c853','#00b0ff','#7c4dff','#ff2bd6','#00bfa5','#ff5722','#3d5afe'];
+const point = (deg, r) => `${(r * Math.sin(deg * Math.PI / 180)).toFixed(2)} ${(-r * Math.cos(deg * Math.PI / 180)).toFixed(2)}`;
+$('wheel').innerHTML = PRIZES.map((p, i) => `
+  <path d="M0 0 L${point(i * SLICE - SLICE / 2, 152)} A152 152 0 0 1 ${point(i * SLICE + SLICE / 2, 152)} Z"
+        fill="${COLORS[i % COLORS.length]}" stroke="#fff" stroke-width="2"/>
+  <text transform="rotate(${i * SLICE}) translate(0 -127)" text-anchor="middle" dominant-baseline="central" font-size="27">${p}</text>`).join('')
+  + '<circle r="153" fill="none" stroke="#ffd23f" stroke-width="7"/>';
+
+let angle = 0, spinTimer;
+function spin() {
+  clearTimeout(spinTimer);
+  const win = rand(PRIZES.length);
+  const jitter = (rand(101) - 50) / 100 * SLICE * .7;          // stop somewhere inside the slice
+  const target = (360 - win * SLICE + jitter + 360) % 360;
+  angle += 360 * 5 + (target - angle % 360 + 360) % 360;        // five full turns, then the winner
+  $('wheel').style.transform = `rotate(${angle}deg)`;
+  $('wheel').dataset.win = win;
+  $('prize').textContent = '❓';
+  $('spin').disabled = true;
+  spinTimer = setTimeout(() => {
+    $('prize').textContent = PRIZES[win];
+    $('spin').disabled = false;
+    party(PRIZES[win]);
+  }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 50 : 4100);
+}
+// Puts the result and button back, and leaves the wheel where it is.
+function resetWheel() { clearTimeout(spinTimer); $('prize').textContent = ''; $('spin').disabled = false; }
+$('spin').addEventListener('click', spin);
+
+function party(emoji) {
+  for (let i = 0; i < 28; i++) {
+    const s = document.createElement('span');
+    s.className = 'confetti'; s.setAttribute('aria-hidden', 'true');
+    s.textContent = i % 3 ? emoji : '✨';
+    s.style.left = rand(95) + 'vw';
+    s.style.fontSize = 16 + rand(24) + 'px';
+    s.style.animationDuration = 1.6 + rand(180) / 100 + 's';
+    s.addEventListener('animationend', () => s.remove());
+    document.body.appendChild(s);
+  }
+}
+
+// ---- Dice ----
+const dice = [6, 4, 20, 10, 12].map(sides => {
+  const el = document.createElement('div');
+  el.className = 'die';
+  el.innerHTML = `<output data-sides="${sides}" aria-label="d${sides} result">–</output><button type="button">1d${sides}</button>`;
+  $('dice').appendChild(el);
+  const out = el.querySelector('output'), btn = el.querySelector('button');
+  let timer, value = null;
+  function stop() { clearInterval(timer); out.classList.remove('rolling'); btn.disabled = false; }
+  function roll() {
+    stop(); value = null; btn.disabled = true; out.classList.add('rolling');
+    let ticks = 0;
+    return new Promise(done => {
+      timer = setInterval(() => {
+        out.textContent = 1 + rand(sides);
+        if (++ticks >= 10) { stop(); value = +out.textContent; done(); }
+      }, 70);
+    });
+  }
+  function reset() { stop(); value = null; out.textContent = '–'; }
+  btn.addEventListener('click', () => { $('total').textContent = ''; roll(); });
+  return { roll, reset, get value() { return value; } };
+});
+
+function rollAll() {
+  $('total').textContent = '';
+  Promise.all(dice.map(d => d.roll())).then(() => {
+    $('total').textContent = `Total: ${dice.reduce((sum, d) => sum + d.value, 0)}`;
+  });
+}
+$('rollAll').addEventListener('click', rollAll);
+
+// ---- Do everything: reset all, then draw, spin and roll ----
+let allTimer;
+$('everything').addEventListener('click', () => {
+  playing.reset(); tarot.reset(); resetWheel(); dice.forEach(d => d.reset());
+  playing.draw(); tarot.draw(); spin(); rollAll();
+  $('everything').disabled = true;              // wait for the wheel before going again
+  clearTimeout(allTimer);
+  allTimer = setTimeout(() => $('everything').disabled = false, 4200);
+});
+</script>
+</body>
+</html>
