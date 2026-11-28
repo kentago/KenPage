@@ -46,6 +46,19 @@
   .discard.flip { animation:flip .45s ease-out; }
   @keyframes flip { from{transform:perspective(600px) rotateY(90deg) scale(1.1)} to{transform:perspective(600px) rotateY(0)} }
 
+  /* coin */
+  .coinpanel { border-color:#ff2bd6; box-shadow:0 0 18px #ff2bd666; }
+  .coinbox { perspective:700px; height:150px; display:flex; align-items:center; justify-content:center; }
+  #coin { width:128px; height:128px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:4rem;
+          border:6px double #8a5a00; background:radial-gradient(circle at 32% 28%,#fff8c4,#ffd23f 45%,#c98a00);
+          box-shadow:0 6px 0 #7a4e00, 0 0 24px #ffd23f99; }
+  #coin.flipping { animation:toss 1.2s ease-in-out; }
+  @keyframes toss { 0%{transform:translateY(0) rotateX(0)} 50%{transform:translateY(-45px) rotateX(900deg) scale(1.15)}
+                    100%{transform:translateY(0) rotateX(1800deg)} }
+  #verdict { min-height:1.5em; margin:8px 0; font-size:1.2rem; font-weight:bold; }
+  .calls { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+  #score { margin:12px 0; }
+
   /* wheel */
   .wheelbox { position:relative; width:min(100%,320px); margin:0 auto 10px; }
   .wheelbox svg { display:block; width:100%; height:auto; filter:drop-shadow(0 0 12px #ff2bd6); }
@@ -76,7 +89,7 @@
 
   @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); grid-template-areas:"side" "decks"; } }
   @media (prefers-reduced-motion:reduce) {
-    body, #everything, .discard.flip, .die output.rolling { animation:none; }
+    body, #everything, .discard.flip, .die output.rolling, #coin.flipping { animation:none; }
     #wheel { transition-duration:.01s; }
     .confetti { display:none; }
   }
@@ -88,6 +101,17 @@
   <div class="decks">
     <section class="panel playing" id="playing" aria-label="Playing cards"></section>
     <section class="panel tarot" id="tarot" aria-label="Tarot cards"></section>
+    <section class="panel coinpanel" aria-label="Coin flip challenge">
+      <h2>Heads or Tails Challenge</h2>
+      <div class="coinbox"><div id="coin" aria-hidden="true">❓</div></div>
+      <p id="verdict" aria-live="polite"></p>
+      <div class="calls">
+        <button type="button" data-call="Heads">I call Heads!</button>
+        <button type="button" data-call="Tails">I call Tails!</button>
+      </div>
+      <p id="score"></p>
+      <button type="button" id="coinReset">↺ Reset coin</button>
+    </section>
   </div>
   <div class="side">
     <section class="panel">
@@ -173,7 +197,7 @@ const playing = makeDeck($('playing'), 'Playing Cards', PLAYING, c => /Hearts|Di
 const tarot = makeDeck($('tarot'), 'Tarot Cards', TAROT, () => false);
 
 // ---- Wheel of Fortune ----
-const PRIZES = ['🦄','🍕','🚀','🐙','💎','🔥','🌈','👻','🍀','🎸','🐉','🍩','⚡','🤖','👑','💩','🎁','🦖','🌵','🏆'];
+const PRIZES = ['🦄','🍕','🚀','🐙','💎','🔥','🌈','👻','🍀','⚡','🐉','🍩','🎸','🤖','👑','💩','🎁','🦖','🌵','🏆'];
 const SLICE = 360 / PRIZES.length;
 const COLORS = ['#ff004c','#ff8a00','#ffd500','#00c853','#00b0ff','#7c4dff','#ff2bd6','#00bfa5','#ff5722','#3d5afe'];
 const point = (deg, r) => `${(r * Math.sin(deg * Math.PI / 180)).toFixed(2)} ${(-r * Math.cos(deg * Math.PI / 180)).toFixed(2)}`;
@@ -249,11 +273,49 @@ function rollAll() {
 }
 $('rollAll').addEventListener('click', rollAll);
 
-// ---- Do everything: reset all, then draw, spin and roll ----
+// ---- Coin flip challenge ----
+const SIDES = { Heads:'🤯', Tails:'🦨' };
+const callButtons = document.querySelectorAll('[data-call]');
+let wins = 0, tries = 0, coinTimer;
+function coinReady(ready) { callButtons.forEach(b => b.disabled = !ready); }
+function showScore() { $('score').textContent = `Correct calls: ${wins} of ${tries}`; }
+function flipCoin(call) {          // no call = just a flip, which doesn't count in the score
+  clearTimeout(coinTimer);
+  const result = rand(2) ? 'Heads' : 'Tails';
+  const coin = $('coin');
+  coinReady(false);
+  coin.textContent = '❓';
+  $('verdict').textContent = 'Flipping…';
+  coin.classList.remove('flipping'); void coin.offsetWidth; coin.classList.add('flipping');
+  coinTimer = setTimeout(() => {
+    coin.classList.remove('flipping');
+    coin.textContent = SIDES[result];
+    coin.dataset.result = result;
+    let text = `${result}!`;
+    if (call) {
+      tries++;
+      if (call === result) { wins++; text += ' 🎉 You nailed it!'; party(SIDES[result]); }
+      else text += ' 🙈 Nope, try again!';
+      showScore();
+    }
+    $('verdict').textContent = text;
+    coinReady(true);
+  }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 50 : 1200);
+}
+function resetCoin() {
+  clearTimeout(coinTimer); wins = tries = 0;
+  $('coin').classList.remove('flipping'); $('coin').textContent = '❓'; delete $('coin').dataset.result;
+  $('verdict').textContent = ''; coinReady(true); showScore();
+}
+callButtons.forEach(b => b.addEventListener('click', () => flipCoin(b.dataset.call)));
+$('coinReset').addEventListener('click', resetCoin);
+resetCoin();
+
+// ---- Do everything: reset all, then draw, spin, roll and flip ----
 let allTimer;
 $('everything').addEventListener('click', () => {
-  playing.reset(); tarot.reset(); resetWheel(); dice.forEach(d => d.reset());
-  playing.draw(); tarot.draw(); spin(); rollAll();
+  playing.reset(); tarot.reset(); resetWheel(); dice.forEach(d => d.reset()); resetCoin();
+  playing.draw(); tarot.draw(); spin(); rollAll(); flipCoin();
   $('everything').disabled = true;              // wait for the wheel before going again
   clearTimeout(allTimer);
   allTimer = setTimeout(() => $('everything').disabled = false, 4200);
